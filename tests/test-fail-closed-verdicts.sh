@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# GAMP-ID: RTM-GUARD-WG-FAIL-CLOSED-VERDICTS-001
 # GAMP-SCOPE: construction-test
 #
 # Fail-closed verdicts for the wireguard renderer.

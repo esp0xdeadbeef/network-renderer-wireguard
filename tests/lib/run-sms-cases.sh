@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# GAMP-ID: RTM-GUARD-WG-FS-310-HDS-020-SDS-010-SMS-060-001
 set -euo pipefail
 
 helper_path="$(readlink -f "${BASH_SOURCE[0]}")"
