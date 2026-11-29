@@ -1,0 +1,1 @@
+../shared/FS-470-HDS-010-SDS-010-SMS-010-provider-runtime-contract.sh

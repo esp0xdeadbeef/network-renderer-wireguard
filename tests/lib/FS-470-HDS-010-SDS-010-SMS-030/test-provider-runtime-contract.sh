@@ -1,1 +1,0 @@
-../shared/test-provider-runtime-contract.sh
