@@ -8,7 +8,7 @@
 # AUTHOR IT FROM THE FS ROWS THIS REPOSITORY IMPLEMENTS, NOT FROM WHAT THE CODE
 # READS. A declaration copied out of the source describes the current
 # implementation, which is what the audit exists to constrain; adding a path to
-# silence the audit is a lie about the boundary (SMS-010 §Module Responsibilities).
+# silence the audit is a lie about the boundary (FS-172-HDS-020-SDS-010-SMS-010 §Module Responsibilities).
 #
 # Entries are EXACT dotted pointers with the FS row that grants each one, e.g.
 #
