@@ -24,6 +24,7 @@
 
       mkSystemLib = system:
         let
+          sms010TraceId = "FS-470-HDS-010-SDS-010-SMS-010";
           sms022TraceId = "FS-470-HDS-010-SDS-010-SMS-022";
           sms022Diagnostic = message: "${sms022TraceId}: ${message}";
           providerContractCm =
@@ -48,13 +49,19 @@
           # WG overlay data (wgInventory, extracted from CPM model) — satisfies
           # FS-470-HDS-010-SDS-010-SMS-021.
           buildWireGuardNodeConfigs =
-            { canonicalSites, wgInventory, providerRuntimeModuleFor, pkgs, lib, providerContracts ? null, }:
+            { canonicalSites, wgInventory, providerRuntimeModuleFor, pkgs, lib, providerContracts ? null, hostedNodeNames, }:
             let
               wireguardProviderContracts =
                 if providerContracts != null then
                   (providerContracts.wireguard or { })
                 else
                   { };
+              # FS-470-HDS-010-SDS-010-SMS-010 / FS-140: a host materializes
+              # only the members its own runtime targets own. An overlay member
+              # placed on another host is that host's output; projecting it here
+              # both invents a container on the wrong host and asks this host
+              # for provider material it was never given.
+              hostedNodeName = nodeName: builtins.elem nodeName hostedNodeNames;
               wgNodes = lib.concatLists (map
                 (entry:
                   let
@@ -70,7 +77,7 @@
                         addr6 = nodeAddr.addr6 or null;
                         inherit (entry) providerBootstrapDns;
                       })
-                    nodeNames)
+                    (builtins.filter hostedNodeName nodeNames))
                 (canonicalSites.overlays or [ ]));
 
               # Filter wgNodes to only those with wireguard data in wgInventory.
@@ -301,8 +308,25 @@
             hostModule = rendererInput:
               { config, lib, pkgs, ... }:
               let
+                hostName = rendererInput.hostName or (throw
+                  "${sms010TraceId}: WireGuard hostModule requires the requested hostName");
                 canonicalSites = rendererInput.canonicalSites or (throw
                   "${sms022TraceId}: WireGuard hostModule requires the bundle's canonicalSites");
+                # The runtime targets placed on this host decide which overlay
+                # members this host owns. FS-470-HDS-010-SDS-010-SMS-010 / FS-140:
+                # the canonical collection is artifact-wide, so a host renderer
+                # must select its own members rather than projecting every
+                # overlay the artifact contains. The Nebula renderer derives the
+                # same selection from `placement.host`.
+                canonicalRuntimeTargets = rendererInput.canonicalRuntimeTargets or (throw
+                  "${sms010TraceId}: WireGuard hostModule requires the bundle's canonicalRuntimeTargets");
+                hostedNodeNames = map
+                  (target: (target.logicalNode or { }).name)
+                  (builtins.filter
+                    (target:
+                      (target.placementHost or null) == hostName
+                      && builtins.isString ((target.logicalNode or { }).name or null))
+                    (canonicalRuntimeTargets.targets or [ ]));
                 # One canonical collection, with the provider as a FIELD on each
                 # overlay record. The provider-named `canonicalWireGuard` this
                 # replaced published nothing whenever the overlays lived where the
@@ -376,7 +400,7 @@
                   );
                 };
                 nodeConfigs = buildWireGuardNodeConfigs {
-                  inherit canonicalSites;
+                  inherit canonicalSites hostedNodeNames;
                   providerRuntimeModuleFor =
                     buildWireGuardProviderRuntimeModule;
                   inherit providerContracts pkgs lib;
@@ -441,6 +465,8 @@
                     "WireGuard renderer requires the bundle's canonicalSites"));
                   canonicalOverlays = (bundle.canonical.canonicalOverlays or (throw
                     "WireGuard renderer requires the bundle's canonicalOverlays"));
+                  canonicalRuntimeTargets = (bundle.canonical.canonicalRuntimeTargets or (throw
+                    "WireGuard renderer requires the bundle's canonicalRuntimeTargets"));
                   canonicalBundleIdentity = validated.bundleIdentity;
                   canonicalBindingIdentity = validated.bindingIdentity;
                 });

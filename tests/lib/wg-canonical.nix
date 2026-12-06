@@ -8,6 +8,7 @@
 model:
 let
   data = model.data or { };
+  hostName = model.hostName or "s-router-nixos";
 
   overlayEntries = builtins.concatMap
     (enterprise:
@@ -28,9 +29,26 @@ let
             (builtins.attrNames overlays))
         (builtins.attrNames sites))
     (builtins.attrNames data);
+
+  # FS-470-HDS-010-SDS-010-SMS-010 / FS-140: the renderer selects the overlay
+  # members this host owns from the canonical runtime-target records. The fixture
+  # places every terminated node on the fixture host, which is the ownership the
+  # fixture models.
+  runtimeTargetEntries = builtins.concatMap
+    (entry:
+      map
+        (nodeName: {
+          inherit (entry) enterprise site;
+          target = "${entry.enterprise}-${entry.site}-${nodeName}";
+          placementHost = hostName;
+          logicalNode = { name = nodeName; };
+        })
+        entry.terminateOn)
+    overlayEntries;
 in
 {
   canonicalSites = { overlays = overlayEntries; };
+  canonicalRuntimeTargets = { targets = runtimeTargetEntries; };
   # One record per overlay, provider as a field. The fixture used to hand the
   # renderer a provider-named collection; that is the shape this test is meant to
   # stop existing, so it now builds what the producer publishes.
