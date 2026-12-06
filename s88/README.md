@@ -29,11 +29,12 @@ per-unit file tree.
 
 ## ControlModule
 
-`s88/ControlModule/` -- the five pure modules that turn one normalized provider
+`s88/ControlModule/` -- the six pure modules that turn one normalized provider
 state into the things a host needs:
 
 | file | responsibility |
 | --- | --- |
+| `canonical-input.nix` | read the declared canonical collections from the validated bundle, fail closed on a missing collection or field |
 | `provider-contract.nix` | normalize and assert the provider contract; fail closed |
 | `addressing-services.nix` | DHCPv4 client and radvd configuration |
 | `firewall-nat.nix` | nftables filter and NAT rules for the tunnel path |

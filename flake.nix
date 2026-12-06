@@ -29,6 +29,7 @@
           sms022Diagnostic = message: "${sms022TraceId}: ${message}";
           providerContractCm =
             import ./s88/ControlModule/provider-contract.nix { inherit lib; };
+          canonicalInputCm = import ./s88/ControlModule/canonical-input.nix;
           renderResultCm = import ./s88/ControlModule/render-result.nix { };
           validateProviderContract = providerContract:
             let
@@ -452,21 +453,20 @@
                     "bundle"
                     "platformBinding"
                   ];
-                in hostModule (forwarded // {
                   # The bundle's canonical section, which
                   # network-realization-model projects from the producer. Reading
                   # `bundle.network.data.canonicalSites` assumed the producer put
                   # its collections on the artifact's top level; a producer that
                   # wraps them (a build result that nests the envelope) publishes
                   # them one level down, and the read found nothing.
-                  # The bundle section is the same value, normalized, and is the
-                  # contract a renderer is supposed to map.
-                  canonicalSites = (bundle.canonical.canonicalSites or (throw
-                    "WireGuard renderer requires the bundle's canonicalSites"));
-                  canonicalOverlays = (bundle.canonical.canonicalOverlays or (throw
-                    "WireGuard renderer requires the bundle's canonicalOverlays"));
-                  canonicalRuntimeTargets = (bundle.canonical.canonicalRuntimeTargets or (throw
-                    "WireGuard renderer requires the bundle's canonicalRuntimeTargets"));
+                  #
+                  # FS-172-HDS-020-SDS-010-SMS-010: the read lives in
+                  # `s88/ControlModule/canonical-input.nix`, the production
+                  # source the consumed-path audit inspects, so the declaration
+                  # in `boundary/consumed-paths.nix` is checked against a read
+                  # the audit can see.
+                  canonicalContent = canonicalInputCm { inherit bundle; };
+                in hostModule (forwarded // canonicalContent // {
                   canonicalBundleIdentity = validated.bundleIdentity;
                   canonicalBindingIdentity = validated.bindingIdentity;
                 });

@@ -188,6 +188,7 @@ inputs.network-renderer-wireguard.libBySystem.${system}.renderer.buildWireGuardP
 
 The renderer keeps provider projection logic in S88 ControlModule files:
 
+- `s88/ControlModule/canonical-input.nix` reads the declared canonical collections from the validated bundle and fails closed on a missing one.
 - `s88/ControlModule/provider-contract.nix` validates and normalizes explicit provider contracts.
 - `s88/ControlModule/firewall-nat.nix` projects contract-derived nft/NAT material.
 - `s88/ControlModule/addressing-services.nix` projects DHCPv4 and RA/RDNSS service material.
