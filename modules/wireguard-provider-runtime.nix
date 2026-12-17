@@ -80,6 +80,15 @@ in
     # not resolve-then-cache provider names even when the host owns the stack.
     services.resolved.enable = false;
     systemd.services.systemd-networkd-wait-online.enable = lib.mkForce false;
+    # Provider containers have no connectivity-check target of their own; the
+    # wait-online unit can fail (nm-online timeout) and must not fail boot or
+    # hold the dispatcher. The dispatcher waits for NM/D-Bus directly.
+    systemd.services.NetworkManager-wait-online.enable = lib.mkForce false;
+    # NetworkManager's NixOS module enables networking.wireless by default.
+    # Provider runtimes are WireGuard/OpenVPN egress containers with no Wi-Fi
+    # radio; leaving wpa_supplicant enabled creates a failed unit at boot.
+    networking.wireless.enable = lib.mkForce false;
+    systemd.services.wpa_supplicant.enable = lib.mkForce false;
     systemd.services.resolvconf.enable = false;
 
     systemd.tmpfiles.rules = [
@@ -145,6 +154,14 @@ in
     systemd.targets.wireguard-provider-ready = {
       description = "WireGuard provider interface is up and ready";
       wantedBy = [ "multi-user.target" ];
+      # The target must not become active before the dispatcher has brought
+      # the provider interface up; otherwise dependants (DNS egress policy,
+      # DHCP, RA, health) run against an absent interface.  Requiring and
+      # ordering after the dispatcher makes multi-user.target start it only
+      # once the tunnel is ready, without the dispatcher starting the target
+      # from inside its own start job (which deadlocked on these ordering edges).
+      requires = [ "wireguard-provider-dispatcher.service" ];
+      after = [ "wireguard-provider-dispatcher.service" ];
     };
 
     systemd.services.wireguard-provider-dispatcher = tunnelRuntimeCm.dispatcherService providerState;

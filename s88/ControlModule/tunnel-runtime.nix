@@ -82,8 +82,13 @@ in
 
   dispatcherService = state: {
     description = "Bring up provider tunnel ${state.vpnInterface} from model/provider contract";
-    after = [ "NetworkManager-wait-online.service" ];
-    requires = [ "NetworkManager-wait-online.service" ];
+    # Wait for NetworkManager itself, not NetworkManager-wait-online: the
+    # latter waits for a connection to be declared online and times out/fails in
+    # an isolated provider container (measured on cobalt core-vpn-onyx), which
+    # made the dispatcher fail by dependency and left the overlay absent.
+    # The script below waits for nmcli/D-Bus before importing the profile.
+    after = [ "NetworkManager.service" ];
+    requires = [ "NetworkManager.service" ];
     wantedBy = [ "multi-user.target" ];
 
     path = with pkgs; [
@@ -111,6 +116,21 @@ in
         UUID_FILE=${lib.escapeShellArg state.uuidFile}
 
         ${generatedPeerScript state}
+
+        # NetworkManager.service is ordered before us, but D-Bus/nmcli may still
+        # be a moment away from accepting commands after activation.
+        ready=0
+        for _ in $(seq 1 30); do
+          if nmcli -t -f RUNNING general >/dev/null 2>&1; then
+            ready=1
+            break
+          fi
+          sleep 1
+        done
+        if [ "$ready" != 1 ]; then
+          echo "[wireguard-provider] NetworkManager did not become ready" >&2
+          exit 1
+        fi
 
         test -s "$CONF" || {
           echo "[wireguard-provider] missing provider profile: $CONF" >&2
@@ -159,13 +179,20 @@ in
             # default would feed them straight back into this tunnel.
             fwmark=$(wg show "$IFACE" fwmark)
             if [ -n "$fwmark" ] && [ "$fwmark" != "off" ]; then
-              ip rule add priority 32700 fwmark "$fwmark" lookup main 2>/dev/null || true
-              ip -6 rule add priority 32700 fwmark "$fwmark" lookup main 2>/dev/null || true
-              echo "[wireguard-provider] fwmark $fwmark routed via main table" >&2
+              # Precedence 100, ahead of every modelled policy rule (which
+              # start at table IDs >= 1001): the provider outer UDP packets
+              # must reach the underlay through main, not be caught by a
+              # source/policy rule that now points at the tunnel default.
+              ip rule del priority 100 fwmark "$fwmark" lookup main 2>/dev/null || true
+              ip -6 rule del priority 100 fwmark "$fwmark" lookup main 2>/dev/null || true
+              ip rule del priority 32700 fwmark "$fwmark" lookup main 2>/dev/null || true
+              ip -6 rule del priority 32700 fwmark "$fwmark" lookup main 2>/dev/null || true
+              ip rule add priority 100 fwmark "$fwmark" lookup main
+              ip -6 rule add priority 100 fwmark "$fwmark" lookup main
+              echo "[wireguard-provider] fwmark $fwmark routed via main table (priority 100)" >&2
             fi
             ip link set "$LAN" up 2>/dev/null || true
             echo "[wireguard-provider] tunnel $IFACE up; lan $LAN ready" >&2
-            systemctl start wireguard-provider-ready.target
             exit 0
           fi
           sleep 1
